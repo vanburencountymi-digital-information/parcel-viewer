@@ -1,0 +1,80 @@
+{
+ "frames": 22402,
+ "by_level_dir": {
+  "CE": 2288,
+  "CN": 2277,
+  "CS": 2274,
+  "CW": 2355,
+  "NE": 3295,
+  "NN": 3295,
+  "NS": 3345,
+  "NW": 3273
+ },
+ "gsd_N": {
+  "min_m": 0.0547,
+  "median_m": 0.0692,
+  "max_m": 0.0828,
+  "median_in": 2.7244094488188977,
+  "max_in": 3.2598425196850394
+ },
+ "dates_N": {
+  "first": "2025/04/03",
+  "last": "2025/04/06",
+  "days": {
+   "2025/04/03": 7686,
+   "2025/04/06": 5522
+  }
+ },
+ "dims_N": {
+  "11270x8200": 13208
+ },
+ "gsd_C": {
+  "min_m": 0.1037,
+  "median_m": 0.1225,
+  "max_m": 0.1397,
+  "median_in": 4.822834645669292,
+  "max_in": 5.5
+ },
+ "dates_C": {
+  "first": "2025/04/04",
+  "last": "2025/04/06",
+  "days": {
+   "2025/04/04": 8572,
+   "2025/04/06": 622
+  }
+ },
+ "dims_C": {
+  "11270x8200": 9194
+ },
+ "coverage": {
+  "points": 44512,
+  "any_oblique_all_4_dirs": 100.0,
+  "no_oblique_at_all": 0.0,
+  "neighborhood_all_4_dirs": 41.1,
+  "neighborhood_any": 55.3,
+  "community_all_4_dirs": 93.7,
+  "neighborhood_all_4_dirs_in_3in_ortho_area": 99.9,
+  "neighborhood_all_4_dirs_in_6in_only_area": 18.3,
+  "share_of_area_with_3in_ortho": 27.9
+ },
+ "views_per_point": {
+  "median": 20.0,
+  "p10": 14.0,
+  "p90": 33.0,
+  "max": 47
+ },
+ "neigh_views_where_covered": {
+  "median": 15.0
+ },
+ "comm_views_where_covered": {
+  "median": 16.0
+ },
+ "files": {
+  "found": 22402,
+  "missing": 0,
+  "missing_examples": [],
+  "total_gb": 429.1,
+  "mean_mb": 19.2,
+  "scan_s": 146.7
+ }
+}
