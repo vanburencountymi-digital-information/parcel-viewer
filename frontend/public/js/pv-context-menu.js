@@ -5,7 +5,9 @@
  * with the Menu key / Shift+F10 when the map has focus. Offers:
  *   - Copy coordinates of that point in several formats (pv-coords.js; each row shows
  *     exactly what it copies);
- *   - Select the parcel here, Center the map here, Open in Google Maps, Street View here.
+ *   - Select the parcel here, Center the map here, Open in Google Maps, Street View here;
+ *   - Oblique imagery here, only where PS_CONFIG.OBLIQUE_URL names an oblique viewer
+ *     (tools/oblique-viewer).
  *
  * Keyboard: focus moves into the menu; ↑/↓/Home/End move, Enter/Space activate, Esc or
  * Tab close (focus returns to the map). A right-drag (map rotate) never opens it.
@@ -44,6 +46,13 @@
   }
   function streetViewUrl(ll) {
     return 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + ll.lat.toFixed(6) + ',' + ll.lng.toFixed(6);
+  }
+
+  // The county's oblique photographs, served by tools/oblique-viewer. Empty: no menu item.
+  function obliqueUrl(ll) {
+    var base = root.PS_CONFIG && root.PS_CONFIG.OBLIQUE_URL;
+    if (!base) return null;
+    return base + (base.indexOf('?') < 0 ? '?' : '&') + 'lat=' + ll.lat.toFixed(6) + '&lon=' + ll.lng.toFixed(6);
   }
 
   function copyText(text) {
@@ -183,6 +192,13 @@
       close(true);
       root.open(streetViewUrl(ll), '_blank', 'noopener');
     }, 'street-view'));
+    var oblique = obliqueUrl(ll);
+    if (oblique) {
+      actions.push(item('Oblique imagery here', null, function () {
+        close(true);
+        root.open(oblique, '_blank', 'noopener');
+      }, 'oblique'));
+    }
     menu.appendChild(group('Actions', actions));
 
     wrap.appendChild(menu);

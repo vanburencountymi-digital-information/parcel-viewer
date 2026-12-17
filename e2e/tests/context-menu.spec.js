@@ -17,6 +17,7 @@ const ITEMS = {
   center: 'Center the map here',
   'google-maps': 'Open in Google Maps',
   'street-view': 'Street View here',
+  oblique: 'Oblique imagery here',
 };
 const item = (page, id) => menu(page).getByRole('menuitem', { name: ITEMS[id] });
 const detail = async (page, id) => (await item(page, id).getByTestId('pv-ctx-detail').textContent()).trim();
@@ -117,7 +118,8 @@ test('keyboard: Shift+F10 on the map opens it; arrows move; Escape closes withou
   await page.keyboard.press('ArrowDown');
   await expect(item(page, 'copy-dms')).toBeFocused();
   await page.keyboard.press('End');
-  await expect(item(page, 'street-view')).toBeFocused();
+  // The last item: Street View, or Oblique imagery where a deploy has an oblique viewer.
+  await expect(menu(page).getByRole('menuitem').last()).toBeFocused();
   await page.keyboard.press('ArrowDown');   // wraps
   await expect(item(page, 'copy-dd')).toBeFocused();
   await page.keyboard.press('Escape');
@@ -164,6 +166,17 @@ test('"Center the map here" and the Google Maps / Street View links use the clic
     'https://www.google.com/maps/search/?api=1&query=' + q,
     'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + q,
   ]);
+
+  // Oblique imagery is offered only where PS_CONFIG.OBLIQUE_URL is set (a local stack).
+  const obliqueBase = await page.evaluate(() => window.PS_CONFIG.OBLIQUE_URL);
+  await rightClick(page, pt);
+  if (obliqueBase) {
+    const [lat, lon] = q.split(',');
+    await item(page, 'oblique').click();
+    expect(await page.evaluate(() => window.__opened[2])).toBe(`${obliqueBase}?lat=${lat}&lon=${lon}`);
+  } else {
+    await expect(item(page, 'oblique')).toHaveCount(0);
+  }
 
   await rightClick(page, pt);
   await item(page, 'center').click();
