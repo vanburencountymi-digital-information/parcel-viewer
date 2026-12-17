@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oblique imagery</title>
+<style>
+  :root { --bg:#0f1720; --panel:#16212e; --ink:#e8eef5; --mut:#9db0c3; --acc:#4c9aff; --line:#2a3d50; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, "Segoe UI", Arial, sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  h1 { font-size:15px; margin:0; font-weight:600; }
+  .where { color:var(--mut); font-variant-numeric:tabular-nums; }
+  .grp { display:flex; align-items:center; gap:4px; }
+  .grp > span { color:var(--mut); margin-right:4px; }
+  button, select { font:inherit; color:var(--ink); background:#1d2b3a; border:1px solid var(--line); border-radius:6px; padding:6px 11px; cursor:pointer; min-height:34px; }
+  button:hover:not(:disabled) { border-color:var(--acc); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  button[aria-pressed="true"] { background:var(--acc); border-color:var(--acc); color:#06121f; font-weight:600; }
+  button:disabled { opacity:.35; cursor:default; }
+  #stage { flex:1; position:relative; overflow:hidden; background:#070c12; cursor:grab; touch-action:none; min-height:200px; }
+  #stage.drag { cursor:grabbing; }
+  #img { position:absolute; left:0; top:0; transform-origin:0 0; user-select:none; -webkit-user-drag:none; display:none; }
+  #mark { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; pointer-events:none; display:none; }
+  #msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:var(--mut); pointer-events:none; }
+  #msg form { pointer-events:auto; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:12px; }
+  input { font:inherit; color:var(--ink); background:#0a1118; border:1px solid var(--line); border-radius:6px; padding:6px 9px; width:130px; min-height:34px; }
+  #busy { position:absolute; right:12px; top:12px; background:rgba(15,23,32,.85); border:1px solid var(--line); border-radius:6px; padding:5px 10px; color:var(--mut); display:none; }
+  footer { display:flex; flex-wrap:wrap; gap:4px 18px; padding:8px 14px; background:var(--panel); border-top:1px solid var(--line); color:var(--mut); font-size:13px; }
+  footer b { color:var(--ink); font-weight:600; }
+  .note { margin-left:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Oblique imagery</h1>
+  <span class="where" id="where"></span>
+  <div class="grp" role="group" aria-label="Look direction">
+    <span>Looking</span>
+    <button data-dir="N" aria-pressed="false">North</button>
+    <button data-dir="E" aria-pressed="false">East</button>
+    <button data-dir="S" aria-pressed="false">South</button>
+    <button data-dir="W" aria-pressed="false">West</button>
+  </div>
+  <div class="grp">
+    <label for="level"><span>Flight</span></label>
+    <select id="level"></select>
+  </div>
+  <div class="grp" role="group" aria-label="Other shots of this spot">
+    <button id="prev" aria-label="Previous shot">‹</button>
+    <span id="count" aria-live="polite"></span>
+    <button id="next" aria-label="Next shot">›</button>
+  </div>
+  <div class="grp" role="group" aria-label="Zoom">
+    <button id="zout" aria-label="Zoom out">−</button>
+    <button id="zin" aria-label="Zoom in">+</button>
+    <button id="fit">Fit</button>
+    <button id="spot">Go to point</button>
+  </div>
+</header>
+<div id="stage" tabindex="0" aria-label="Oblique photograph. Drag to pan, scroll to zoom.">
+  <img id="img" alt="">
+  <svg id="mark" viewBox="0 0 34 34" aria-hidden="true">
+    <circle cx="17" cy="17" r="11" fill="none" stroke="#000" stroke-width="4" opacity=".55"/>
+    <circle cx="17" cy="17" r="11" fill="none" stroke="#ffd84a" stroke-width="2"/>
+    <path d="M17 0v9M17 25v9M0 17h9M25 17h9" stroke="#000" stroke-width="4" opacity=".55"/>
+    <path d="M17 0v9M17 25v9M0 17h9M25 17h9" stroke="#ffd84a" stroke-width="2"/>
+  </svg>
+  <div id="msg"></div>
+  <div id="busy" role="status"></div>
+</div>
+<footer>
+  <span id="meta"></span>
+  <span class="note">View only. The marker is approximate; measure in the vendor's software.</span>
+</footer>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage'), img = $('img'), mark = $('mark'), msg = $('msg'), busy = $('busy');
+  var DIRS = { N: 'north', E: 'east', S: 'south', W: 'west' };
+  var LEVELS = { N: 'Neighborhood (closer)', C: 'Community (wider)' };
+  var PREVIEW_SCALE = 0.25;      // the reduced copy is a quarter of full size
+  var all = [], shots = [], cur = null, dir = null, level = null, idx = 0;
+  var k = 1, tx = 0, ty = 0, fullFor = null, loadToken = 0;
+
+  function say(html) { msg.innerHTML = html; msg.style.display = html ? 'flex' : 'none'; }
+  function setBusy(t) { busy.textContent = t || ''; busy.style.display = t ? 'block' : 'none'; }
+
+  // ── View transform: k = screen px per full-size image px ──
+  function fitK() { return Math.min(stage.clientWidth / cur.w, stage.clientHeight / cur.h); }
+  function apply() {
+    if (!cur) return;
+    var minK = fitK() * 0.5, maxK = 3;
+    k = Math.max(minK, Math.min(maxK, k));
+    img.style.width = cur.w + 'px';
+    img.style.height = cur.h + 'px';
+    img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + k + ')';
+    mark.style.left = (tx + cur.u * cur.w * k) + 'px';
+    mark.style.top = (ty + cur.v * cur.h * k) + 'px';
+    if (k > PREVIEW_SCALE * 1.15 && fullFor !== cur.name) loadFull();
+  }
+  function zoomAt(f, x, y) {
+    var before = k;
+    k = Math.max(fitK() * 0.5, Math.min(3, k * f));
+    var r = k / before;
+    tx = x - (x - tx) * r; ty = y - (y - ty) * r;
+    apply();
+  }
+  function centerOn(u, v, scale) {
+    k = scale;
+    tx = stage.clientWidth / 2 - u * cur.w * k;
+    ty = stage.clientHeight / 2 - v * cur.h * k;
+    apply();
+  }
+  function fit() { centerOn(0.5, 0.5, fitK()); }
+  function goToPoint() { centerOn(cur.u, cur.v, Math.max(fitK(), Math.min(PREVIEW_SCALE, fitK() * 3))); }
+
+  // ── Loading ──
+  function loadFull() {
+    var want = cur.name, token = loadToken;
+    fullFor = want;
+    setBusy('Loading full resolution…');
+    var hi = new Image();
+    hi.onload = function () {
+      if (token !== loadToken) return;
+      img.src = hi.src; setBusy('');
+    };
+    hi.onerror = function () { if (token === loadToken) setBusy(''); };
+    hi.src = '/img/' + encodeURIComponent(want) + '?size=full';
+  }
+  function show() {
+    cur = shots[idx];
+    var token = ++loadToken;
+    fullFor = null;
+    setBusy('Loading…');
+    var lo = new Image();
+    lo.onload = function () {
+      if (token !== loadToken) return;
+      img.src = lo.src; img.style.display = 'block'; mark.style.display = 'block';
+      img.alt = 'Aerial photograph looking ' + DIRS[cur.dir] + ', taken ' + cur.date;
+      say(''); setBusy(''); goToPoint();
+    };
+    lo.onerror = function () {
+      if (token !== loadToken) return;
+      setBusy(''); img.style.display = 'none'; mark.style.display = 'none';
+      say('This photograph could not be loaded.');
+    };
+    lo.src = '/img/' + encodeURIComponent(cur.name);
+    var inches = cur.gsd ? (cur.gsd * 39.3701).toFixed(1) + ' in per pixel' : '';
+    $('meta').innerHTML = '<b>Looking ' + DIRS[cur.dir] + '</b> &nbsp; Taken ' + cur.date +
+      (inches ? ' &nbsp; ' + inches : '') + ' &nbsp; ' + cur.name;
+    $('count').textContent = (idx + 1) + ' of ' + shots.length;
+    $('prev').disabled = $('next').disabled = shots.length < 2;
+  }
+  function refresh() {
+    var inLevel = all.filter(function (f) { return f.level === level; });
+    var have = {};
+    inLevel.forEach(function (f) { have[f.dir] = true; });
+    if (!have[dir]) dir = ['N', 'E', 'S', 'W'].filter(function (d) { return have[d]; })[0] || null;
+    document.querySelectorAll('[data-dir]').forEach(function (b) {
+      b.disabled = !have[b.dataset.dir];
+      b.setAttribute('aria-pressed', String(b.dataset.dir === dir));
+    });
+    shots = inLevel.filter(function (f) { return f.dir === dir; });
+    idx = 0;
+    if (shots.length) show();
+  }
+
+  // ── Controls ──
+  document.querySelectorAll('[data-dir]').forEach(function (b) {
+    b.addEventListener('click', function () { dir = b.dataset.dir; refresh(); });
+  });
+  $('level').addEventListener('change', function () { level = this.value; refresh(); });
+  function step(n) { if (shots.length > 1) { idx = (idx + n + shots.length) % shots.length; show(); } }
+  $('prev').addEventListener('click', function () { step(-1); });
+  $('next').addEventListener('click', function () { step(1); });
+  function center() { return [stage.clientWidth / 2, stage.clientHeight / 2]; }
+  $('zin').addEventListener('click', function () { if (cur) zoomAt(1.5, center()[0], center()[1]); });
+  $('zout').addEventListener('click', function () { if (cur) zoomAt(1 / 1.5, center()[0], center()[1]); });
+  $('fit').addEventListener('click', function () { if (cur) fit(); });
+  $('spot').addEventListener('click', function () { if (cur) goToPoint(); });
+
+  stage.addEventListener('wheel', function (e) {
+    if (!cur) return;
+    e.preventDefault();
+    var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  var pointers = {}, pinch = 0;
+  stage.addEventListener('pointerdown', function (e) {
+    if (!cur || e.button > 0) return;
+    stage.setPointerCapture(e.pointerId);
+    pointers[e.pointerId] = [e.clientX, e.clientY];
+    pinch = 0;
+    stage.classList.add('drag');
+  });
+  stage.addEventListener('pointermove', function (e) {
+    var p = pointers[e.pointerId];
+    if (!p) return;
+    var ids = Object.keys(pointers);
+    if (ids.length === 1) { tx += e.clientX - p[0]; ty += e.clientY - p[1]; }
+    pointers[e.pointerId] = [e.clientX, e.clientY];
+    if (ids.length === 2) {
+      var a = pointers[ids[0]], b = pointers[ids[1]], r = stage.getBoundingClientRect();
+      var d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+      pinch = d;
+      return;
+    }
+    apply();
+  });
+  function up(e) { delete pointers[e.pointerId]; pinch = 0; if (!Object.keys(pointers).length) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('dblclick', function (e) {
+    if (!cur) return;
+    var r = stage.getBoundingClientRect();
+    zoomAt(2, e.clientX - r.left, e.clientY - r.top);
+  });
+  window.addEventListener('keydown', function (e) {
+    if (!cur || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+    var key = e.key, c = center(), handled = true;
+    if (key === '+' || key === '=') zoomAt(1.5, c[0], c[1]);
+    else if (key === '-') zoomAt(1 / 1.5, c[0], c[1]);
+    else if (key === '0') fit();
+    else if (key === 'ArrowLeft') { tx += 80; apply(); }
+    else if (key === 'ArrowRight') { tx -= 80; apply(); }
+    else if (key === 'ArrowUp') { ty += 80; apply(); }
+    else if (key === 'ArrowDown') { ty -= 80; apply(); }
+    else if (key === '[') step(-1);
+    else if (key === ']') step(1);
+    else if (DIRS[key.toUpperCase()] && e.target.tagName !== 'BUTTON') {
+      var b = document.querySelector('[data-dir="' + key.toUpperCase() + '"]');
+      if (!b.disabled) b.click();
+    } else handled = false;
+    if (handled) e.preventDefault();
+  });
+  window.addEventListener('resize', apply);
+
+  // ── Start ──
+  function askForPoint(lead) {
+    say('<div>' + lead + '<form><input name="lat" inputmode="decimal" placeholder="Latitude" aria-label="Latitude" required>' +
+      '<input name="lon" inputmode="decimal" placeholder="Longitude" aria-label="Longitude" required>' +
+      '<button>Show</button></form></div>');
+  }
+  var q = new URLSearchParams(location.search);
+  var lat = parseFloat(q.get('lat')), lon = parseFloat(q.get('lon') || q.get('lng'));
+  if (!isFinite(lat) || !isFinite(lon)) {
+    askForPoint('Open this from the map (right-click, then Oblique imagery here), or enter a point.');
+    return;
+  }
+  $('where').textContent = lat.toFixed(6) + ', ' + lon.toFixed(6);
+  say('Finding photographs of this spot…');
+  fetch('/api/frames?lat=' + lat + '&lon=' + lon).then(function (r) { return r.json(); }).then(function (d) {
+    all = d.frames || [];
+    if (!all.length) { askForPoint('No oblique photographs cover this point. Try another:'); return; }
+    var sel = $('level');
+    Object.keys(LEVELS).forEach(function (L) {
+      var n = all.filter(function (f) { return f.level === L; }).length;
+      if (!n) return;
+      var o = document.createElement('option');
+      o.value = L; o.textContent = LEVELS[L] + ' · ' + n;
+      sel.appendChild(o);
+    });
+    level = sel.value;
+    var want = (q.get('dir') || 'N').toUpperCase();
+    dir = DIRS[want] ? want : 'N';
+    refresh();
+  }).catch(function () { say('The oblique imagery service did not answer.'); });
+})();
+</script>
+</body>
+</html>
